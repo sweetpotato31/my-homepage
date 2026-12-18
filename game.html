@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6반의 탈출 — 학교 탐색</title>
+<style>
+:root{color-scheme:dark;--ink:#deded4;--muted:#939e99;--line:#34413e;--green:#b1cab8}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 20%,#24302d,#0a0e0d 65%);color:var(--ink);font-family:system-ui,sans-serif;padding:24px}
+main{width:min(1040px,100%)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.brand{font-size:12px;letter-spacing:.18em;color:var(--muted);font-weight:700;margin:0 0 7px}
+h1{font-size:clamp(24px,3vw,38px);line-height:1;margin:0;letter-spacing:-.04em}
+a{color:var(--muted);text-decoration:none;font-size:13px}
+a:hover{color:#fff}
+.frame{padding:10px;background:#131a18;border:1px solid var(--line);box-shadow:0 24px 65px #0009}
+.hud{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 14px;gap:12px}
+#room{font-size:13px;font-weight:700;color:var(--green)}
+.route{display:flex;gap:8px;align-items:center;color:#788780;font-size:12px}
+.route span{padding:4px 9px;border:1px solid #34413e}
+.route .active{color:#dceee0;background:#31453a;border-color:#66816f}
+canvas{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#111;image-rendering:pixelated;image-rendering:crisp-edges}
+.bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:12px 8px 1px;color:var(--muted);font-size:13px}
+#hint{color:#d6e1d6}
+kbd{display:inline-block;border:1px solid #48534f;border-bottom-width:2px;background:#242c28;border-radius:4px;padding:3px 7px;color:#bccac0;font:inherit;font-size:11px}
+.dpad{display:none;margin:18px auto 0;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,48px);gap:6px;width:max-content}
+.dpad button{background:#242e29;border:1px solid #45574d;color:#f1f3ec;font-size:22px;border-radius:4px;touch-action:none;user-select:none}
+.dpad button:active{background:#486453}
+.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
+@media(pointer:coarse){.dpad{display:grid}}
+@media(max-width:650px){body{padding:12px}.top{margin-bottom:12px}.frame{padding:5px}.route{font-size:10px;gap:3px}.route span{padding:3px 6px}.bottom{flex-wrap:wrap;font-size:12px}.controls{font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><p class="brand">6반의 탈출</p><h1>학교 탐색</h1></div>
+    <a href="./index.html">← 메인으로</a>
+  </div>
+  <div class="frame">
+    <div class="hud">
+      <div id="room" aria-live="polite">01 / 교실</div>
+      <div class="route"><span id="r0" class="active">교실</span> → <span id="r1">체육관</span></div>
+    </div>
+    <canvas id="game" width="480" height="300" aria-label="교실과 체육관을 탐색하는 게임" tabindex="0"></canvas>
+    <div class="bottom">
+      <span id="hint" aria-live="polite">오른쪽 출입문으로 이동해 보자.</span>
+      <span class="controls"><kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd> 또는 <kbd>W A S D</kbd> 이동</span>
+    </div>
+  </div>
+  <div class="dpad" aria-label="터치 이동 버튼">
+    <button class="up" data-key="arrowup" aria-label="위">↑</button>
+    <button class="left" data-key="arrowleft" aria-label="왼쪽">←</button>
+    <button class="down" data-key="arrowdown" aria-label="아래">↓</button>
+    <button class="right" data-key="arrowright" aria-label="오른쪽">→</button>
+  </div>
+</main>
+<script>
+"use strict";
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+const W=480,H=300;
+const keys=new Set();
+const player={x:45,y:261,dir:'up',step:0,moving:false};
+let room=0,last=0,fade=0;
+const desks=[];
+for(let y of [105,158,211])for(let x of [100,170,240,310])desks.push({x,y,w:35,h:24});
+const rooms=[
+  {name:'01 / 교실',hint:'오른쪽 출입문으로 이동해 보자.',solid:[...desks.map(d=>({...d,h:36})),{x:189,y:56,w:88,h:22},{x:22,y:56,w:25,h:73},{x:22,y:184,w:26,h:42}]},
+  {name:'02 / 체육관',hint:'체육관에 도착했다. 왼쪽 문으로 돌아갈 수 있다.',solid:[{x:103,y:52,w:107,h:15},{x:270,y:52,w:107,h:15},{x:420,y:211,w:29,h:46}]}
+];
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
+function line(x1,y1,x2,y2,c,w=1){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+function ellipse(x,y,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();}
+function outline(x,y,w,h,c){ctx.strokeStyle=c;ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,h-1);}
+function label(t,x,y,c='#b9c8b9'){ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.fillStyle=c;ctx.fillText(t,x,y);}
+function fixture(x,y,w,h,base,top){
+  rect(x+2,y+5,w,h,'#11191880');rect(x,y,w,h,'#1b2522');
+  rect(x+1,y+1,w-2,h-3,base);rect(x+1,y+1,w-2,3,top);
+  rect(x+2,y+h-4,w-4,2,'#171f1c');
+}
+function windowTile(x,y,w){
+  rect(x,y,w,21,'#111c20');rect(x+2,y+2,w-4,16,'#344b54');
+  rect(x+4,y+4,w-8,12,'#55717b');rect(x+4,y+11,w-8,5,'#273e47');
+  line(x+w/2,y+2,x+w/2,y+18,'#192929',2);
+  line(x+2,y+10,x+w-2,y+10,'#1a2e36');
+  rect(x-1,y+19,w+2,3,'#91a09b');
+}
+function door(side){
+  const x=side==='right'?460:5;
+  rect(x,132,15,46,'#101b16');rect(x+3,134,9,42,'#526754');
+  rect(side==='right'?447:18,137,13,36,'#718a6550');
+  rect(x+5,137,4,35,'#9aab70');rect(x+2,132,12,2,'#b8ca99');
+  rect(x+2,176,12,2,'#b8ca99');
+  label(side==='right'?'GYM →':'← CLASS',side==='right'?434:47,127,'#c8db9d');
+}
+function classroom(){
+  rect(0,0,W,H,'#172321');
+  rect(16,42,448,236,'#4a5045');
+  for(let y=42;y<278;y+=16)for(let x=16;x<464;x+=16){
+    const v=((x*23+y*7)%7);
+    rect(x,y,15,15,['#50564a','#50564a','#53594c','#4e5549','#4c5247','#51584c','#555a4e'][v]);
+    rect(x,y,15,1,'#65685a');
+  }
+  rect(0,0,480,39,'#303d38');rect(0,36,480,9,'#546459');
+  rect(0,38,16,240,'#35463e');rect(464,38,16,240,'#35463e');
+  rect(0,278,480,22,'#2d3b35');rect(15,275,450,3,'#788176');
+  windowTile(44,5,77);windowTile(130,5,62);windowTile(304,5,67);windowTile(380,5,64);
+  rect(197,7,100,25,'#17261f');rect(201,11,92,17,'#244334');rect(196,29,102,4,'#786b4d');
+  label('6 - 1',246,22,'#b7bf9d');rect(260,29,9,2,'#e6e5ce');
+  fixture(189,56,88,22,'#866748','#b58c5c');
+  rect(201,61,24,9,'#d0c9a7');rect(205,63,15,1,'#878676');
+  fixture(22,56,25,73,'#555c51','#8b9481');
+  for(let y=62;y<123;y+=14){rect(25,y,19,11,'#45534a');rect(37,y+4,4,2,'#aab28d');}
+  fixture(22,184,26,42,'#646f5e','#87937e');
+  rect(25,190,7,22,'#39473d');rect(34,190,10,22,'#baa887');
+  for(const d of desks){
+    rect(d.x+11,d.y+25,15,12,'#242d27');
+    rect(d.x+12,d.y+25,13,9,'#676d59');rect(d.x+12,d.y+25,13,2,'#8c9077');
+    fixture(d.x,d.y,d.w,d.h,'#876c4d','#bc9465');
+    rect(d.x+4,d.y+5,d.w-8,9,'#927759');
+    if((d.x+d.y)%3===0){rect(d.x+7,d.y+4,12,8,'#c7bda0');rect(d.x+10,d.y+6,7,1,'#8d8a71');}
+  }
+  for(let i=0;i<7;i++){rect(406,51+i*11,22,8,'#39453d');rect(408,52+i*11,14,5,'#756e60');}
+  rect(414,238,23,18,'#293e35');rect(417,240,17,13,'#476453');
+  door('right');
+  label('6 CLASS',48,291,'#8da196');
+}
+function gym(){
+  rect(0,0,W,H,'#25322e');
+  rect(16,42,448,236,'#635440');
+  for(let y=42;y<278;y+=6)for(let x=16;x<464;x+=48){
+    rect(x+(y%2?0:0),y,47,5,['#68563f','#725b43','#6b5944','#776049'][((x+y)*7)%4]);
+  }
+  rect(0,0,480,39,'#344741');rect(0,37,480,7,'#62766a');
+  rect(0,38,16,240,'#344741');rect(464,38,16,240,'#344741');
+  rect(0,278,480,22,'#30463b');rect(15,275,450,3,'#879787');
+  windowTile(37,5,73);windowTile(125,5,73);windowTile(282,5,73);windowTile(370,5,73);
+  rect(70,75,340,179,'#9b7752');
+  for(let y=76;y<254;y+=5)rect(72,y,336,1,'#8c694b');
+  rect(79,85,322,161,'#a17f59');outline(78,84,324,164,'#e0d5b6');
+  line(240,84,240,247,'#e1d7b9',2);
+  ctx.strokeStyle='#e0d5b6';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(240,165,29,0,Math.PI*2);ctx.stroke();
+  for(const x of [78,362]){
+    rect(x+1,133,39,65,'#526f60');outline(x,132,41,67,'#d6d2b6');
+  }
+  // Backboards and rings are original geometric sports props.
+  rect(76,147,3,36,'#ddddca');rect(72,151,7,28,'#3a514b');
+  ctx.strokeStyle='#c98c55';ctx.beginPath();ctx.ellipse(87,165,6,9,0,0,Math.PI*2);ctx.stroke();
+  rect(400,147,3,36,'#ddddca');rect(400,151,7,28,'#3a514b');
+  ctx.beginPath();ctx.ellipse(392,165,6,9,0,0,Math.PI*2);ctx.stroke();
+  fixture(103,52,107,15,'#765739','#ad8861');
+  fixture(270,52,107,15,'#765739','#ad8861');
+  fixture(420,211,29,46,'#36453d','#88966c');
+  for(let i=0;i<3;i++)for(let j=0;j<2;j++){ellipse(428+j*13,219+i*12,5,5,'#b67543');line(424+j*13,219+i*12,432+j*13,219+i*12,'#614231');}
+  door('left');label('GYMNASIUM',430,291,'#a3b6a3');
+}
+function drawPlayer(){
+  const x=Math.round(player.x),y=Math.round(player.y);const walk=player.moving?Math.floor(player.step/9)%2:0;
+  ellipse(x,y+8,8,4,'#10191585');
+  rect(x-5,y+3,4,walk?7:5,'#202c34');rect(x+1,y+3,4,walk?5:7,'#202c34');
+  rect(x-6,y-6,12,11,'#263e42');rect(x-4,y-5,8,7,'#6a9092');
+  rect(x-3,y-5,2,7,'#bcc3ad');rect(x+2,y-5,2,7,'#bcc3ad');
+  rect(x-7,y-4,2,6,'#d0b49a');rect(x+5,y-4,2,6,'#d0b49a');
+  rect(x-6,y-17,12,12,'#242d28');rect(x-5,y-14,10,8,'#d3b69b');
+  rect(x-6,y-17,12,5,'#514e41');rect(x-6,y-15,2,5,'#514e41');
+  if(player.dir==='up')rect(x-5,y-13,10,7,'#514e41');
+  else if(player.dir==='left')rect(x-4,y-11,2,2,'#27322d');
+  else if(player.dir==='right')rect(x+2,y-11,2,2,'#27322d');
+  else {rect(x-3,y-11,2,2,'#27322d');rect(x+2,y-11,2,2,'#27322d');}
+}
+function blocked(x,y){
+  if(y<57||y>266)return true;
+  const doorY=y>141&&y<170;
+  if(x<25&&!(room===1&&doorY))return true;
+  if(x>455&&!(room===0&&doorY))return true;
+  if(x<8||x>472)return true;
+  return rooms[room].solid.some(o=>x+6>o.x&&x-6<o.x+o.w&&y+7>o.y&&y-7<o.y+o.h);
+}
+function switchRoom(next){
+  room=next;player.x=next===1?37:443;player.y=155;fade=0.7;
+  document.getElementById('room').textContent=rooms[room].name;
+  document.getElementById('hint').textContent=rooms[room].hint;
+  document.querySelectorAll('.route span').forEach((s,i)=>s.classList.toggle('active',i===room));
+}
+function update(dt){
+  let dx=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a'));
+  let dy=Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w'));
+  if(dx||dy){
+    const n=Math.hypot(dx,dy);dx/=n;dy/=n;
+    player.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
+    const speed=104*dt;const prevX=player.x,prevY=player.y;
+    if(!blocked(player.x+dx*speed,player.y))player.x+=dx*speed;
+    if(!blocked(player.x,player.y+dy*speed))player.y+=dy*speed;
+    player.moving=prevX!==player.x||prevY!==player.y;player.step+=dt*100;
+  }else player.moving=false;
+  if(room===0&&player.x>467&&player.y>141&&player.y<170)switchRoom(1);
+  else if(room===1&&player.x<12&&player.y>141&&player.y<170)switchRoom(0);
+  fade=Math.max(0,fade-dt*2.2);
+}
+function render(){
+  ctx.imageSmoothingEnabled=false;
+  room===0?classroom():gym();
+  drawPlayer();
+  const glow=ctx.createRadialGradient(player.x,player.y,37,player.x,player.y,290);
+  glow.addColorStop(0,'rgba(0,0,0,0)');glow.addColorStop(0.7,'rgba(3,12,10,.15)');glow.addColorStop(1,'rgba(1,6,6,.46)');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+  if(fade>0)rect(0,0,W,H,'rgba(4,8,7,'+fade+')');
+}
+function loop(t){const dt=Math.min((t-last)/1000||0,0.04);last=t;update(dt);render();requestAnimationFrame(loop);}
+const allowed=['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'];
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(allowed.includes(k)){e.preventDefault();keys.add(k);}});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+addEventListener('blur',()=>keys.clear());
+document.querySelectorAll('.dpad button').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>keys.delete(b.dataset.key));
+});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
