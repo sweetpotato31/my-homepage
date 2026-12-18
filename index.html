@@ -49,23 +49,36 @@ body {
     color: #b93636;
 }
 
-.info-button {
+.start-area {
     position: absolute;
-    bottom: 10%;
+    bottom: 8%;
     left: 7%;
-    padding: 16px 45px;
-    background: rgba(0,0,0,0.65);
+}
+
+.start-button {
+    display: inline-block;
+    padding: 18px 65px;
+    background: rgba(0,0,0,0.75);
     border: 1px solid #aaa;
     color: white;
     text-decoration: none;
-    font-size: 20px;
+    font-size: 24px;
+    letter-spacing: 5px;
     transition: 0.4s;
 }
 
-.info-button:hover {
+.start-button:hover {
     background: #782626;
-    border-color: #782626;
+    border-color: #ff5555;
     box-shadow: 0 0 25px #782626;
+}
+
+.reward {
+    margin-top: 18px;
+    color: #e6d5a8;
+    font-size: 17px;
+    font-weight: bold;
+    text-shadow: 0 2px 8px black;
 }
 
 .story {
@@ -104,9 +117,17 @@ footer {
         <a href="#story">STORY</a>
     </nav>
 
-    <a class="info-button" href="game.html">
-    START
-</a>
+    <div class="start-area">
+
+        <a class="start-button" href="game.html">
+            START
+        </a>
+
+        <p class="reward">
+            탈출 성공 시 마이쮸 증정!
+        </p>
+
+    </div>
 
 </section>
 
