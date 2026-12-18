@@ -25,11 +25,13 @@ body {
 .main {
     width: 100%;
     height: 100vh;
-    background-image: url('./6반의 탈출.png');
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
+    background: url('./6반의 탈출.png')
+                center center / cover no-repeat;
     position: relative;
+}
+
+.mobile-image {
+    display: none;
 }
 
 .menu {
@@ -80,7 +82,6 @@ body {
 
 .start-button:hover {
     background: #782626;
-    border-color: #ff5555;
     box-shadow: 0 0 25px #782626;
 }
 
@@ -89,7 +90,6 @@ body {
     color: #e6d5a8;
     font-size: 17px;
     font-weight: bold;
-    text-shadow: 0 2px 8px black;
 }
 
 .story {
@@ -116,6 +116,65 @@ footer {
     color: #777;
     border-top: 1px solid #252525;
 }
+
+/* 스마트폰 전용 디자인 */
+
+@media (max-width: 700px), (pointer: coarse) {
+
+    .main {
+        height: auto;
+        min-height: 100svh;
+        background: #080909;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .mobile-image {
+        display: block;
+        width: 100%;
+        height: auto;
+        object-fit: contain;
+    }
+
+    .menu {
+        position: static;
+        justify-content: flex-end;
+        padding: 20px;
+        gap: 25px;
+    }
+
+    .start-area {
+        position: static;
+        padding: 30px 20px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .start-button {
+        display: block;
+        width: 100%;
+        padding: 18px;
+    }
+
+    .warning {
+        font-size: 13px;
+    }
+
+    .story {
+        padding: 50px 25px;
+    }
+
+    .story h2 {
+        font-size: 28px;
+    }
+
+    .story p {
+        font-size: 16px;
+    }
+}
 </style>
 </head>
 
@@ -127,6 +186,10 @@ footer {
         <a href="#">HOME</a>
         <a href="#story">STORY</a>
     </nav>
+
+    <img class="mobile-image"
+         src="./6반의 탈출.png"
+         alt="6반의 탈출">
 
     <div class="start-area">
 
